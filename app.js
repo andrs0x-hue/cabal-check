@@ -21,7 +21,7 @@ const WHITELIST = {
 };
 
 /* ---------------- Provider / fetch layer ---------------------------------- */
-/* One fetch layer: logical paths are always "/networks/solana/..." — each provider
+/* One fetch layer: the logical path is always "/networks/solana/..." — each provider
    adds its own prefix + header. */
 const PROVIDERS = {
   geckoterminal: {
@@ -44,9 +44,9 @@ const PROVIDERS = {
   },
 };
 
-const CACHE_TTL_MS = 60 * 1000; // CoinGecko itself caches info ~60s
+const CACHE_TTL_MS = 60 * 1000; // CoinGecko itself caches info ~60 seconds
 const cache = new Map(); // key -> { at, data }
-let memoryKey = ''; // key only in memory unless the user checks "remember"
+let memoryKey = ''; // key lives only in memory unless the user ticks "remember"
 
 const $ = (id) => document.getElementById(id);
 
@@ -134,7 +134,7 @@ async function fetchTokenData(address) {
     .filter((p) => p.type === 'pool')
     .map((p) => p.attributes)
     .sort((a, b) => (parseFloat(b.reserve_in_usd) || 0) - (parseFloat(a.reserve_in_usd) || 0));
-  // Pool id (address) is in included[].id — in GT, pool id = "solana_<address>".
+  // Pool id (address) is in included[].id? In GT, pool id = "solana_<address>".
   const poolIds = (tokenRes.included || [])
     .filter((p) => p.type === 'pool')
     .map((p) => ({ id: p.id, address: p.attributes.address, reserve: parseFloat(p.attributes.reserve_in_usd) || 0 }))
@@ -148,8 +148,8 @@ async function fetchTokenData(address) {
   const isCoinGecko = providerKey !== 'geckoterminal';
   if (!isWl) {
     // CoinGecko-exclusive endpoints (Analyst+): /top_holders + token /trades.
-    // Both called in parallel; failure (401/404) = silent fallback to
-    // /info distribution and pool trades — demo mode never calls these.
+    // Both are called in parallel; failure (401/404) = silent fallback to
+    // the /info distribution and pool trades — demo mode never calls them.
     if (isCoinGecko) {
       await Promise.all([
         (async () => {
@@ -164,7 +164,7 @@ async function fetchTokenData(address) {
                 count: sorted.length,
               };
             }
-          } catch (e) { topHolders = null; /* fallback to /info distribution */ }
+          } catch (e) { topHolders = null; /* fallback to the /info distribution */ }
         })(),
         (async () => {
           try {
@@ -194,14 +194,14 @@ async function fetchTokenData(address) {
 }
 
 /* ---------------- Scoring — §9 api-research.md ---------------------------- */
-/* All components can be computed from 4 basic calls. Empty data = 0 points. */
+/* All components can be computed from 4 base calls. Empty data = 0 points. */
 function scoreToken(ctx) {
   const { token, info, pools, trades, isWl } = ctx;
   const caps = [];       // { cap, why }
   const deductions = []; // { code, pts, why }
   const comp = {};       // key -> { pts, max, why }
 
-  /* 1. Liquidity (20) — sum of reserve_in_usd of top pools */
+  /* 1. Liquidity (20) — summed reserve_in_usd of top pools */
   const liq = pools.reduce((s, p) => s + (parseFloat(p.reserve_in_usd) || 0), 0);
   if (isWl) {
     comp.liq = { pts: 20, max: 20, why: 'Whitelist stablecoin/wrapped — liquidity is not scored (it is always there).' };
@@ -236,8 +236,8 @@ function scoreToken(ctx) {
     comp.auth = { pts: 20, max: 20, why: 'Mint & freeze authority are both disabled — nobody can mint or freeze tokens.' };
   }
 
-  /* 4. Konsentrasi top-10 (20) — sumber terbaik: /top_holders CoinGecko
-     (jumlah % holder individual rank 1–10). Fallback: bucket distribusi /info. */
+  /* 4. Top-10 concentration (20) — best source: CoinGecko /top_holders
+     (summed % of individual holders ranked 1–10). Fallback: /info distribution bucket. */
   const dist = (info.holders && info.holders.distribution_percentage) || {};
   let top10 = null, top10Source = null;
   if (ctx.topHolders && ctx.topHolders.top10 != null) {
@@ -299,7 +299,7 @@ function scoreToken(ctx) {
     };
   }
 
-  /* 6. Trust / maturity (10) — GT Score + holders + verification */
+  /* 6. Kepercayaan / kematangan (10) — GT Score + holder + verifikasi */
   const gt = info.gt_score;
   const gtPts = gt == null ? 0 : gt >= 70 ? 5 : gt >= 50 ? 3 : 1;
   const hPts = !holdersN ? 0 : holdersN >= 100000 ? 3 : holdersN >= 10000 ? 2 : holdersN >= 1000 ? 1 : 0;
@@ -438,7 +438,7 @@ function render(ctx, r) {
     : '<div class="deduct ok">✅ No cabal signal from trade frequency in this sample.</div>'
     + (r.deductions.filter((d) => d.pts === 0).map((d) => '<div class="deduct"><code>' + d.code + '</code> — ' + esc(d.why) + '</div>').join(''));
 
-  /* Holders — top-3 individuals (CoinGecko mode) + /info distribution bucket */
+  /* Holders — top-3 individual (CoinGecko mode) + /info distribution bucket */
   const dist = (info.holders && info.holders.distribution_percentage) || {};
   const th = r.topHolders;
   const topHoldersHtml = th ? '<p><strong>Top-3 individual holders</strong> <span class="muted small">(CoinGecko top_holders — CoinGecko mode only):</span></p>'
@@ -539,6 +539,120 @@ function isValidAddress(a) {
   return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------------- Fresh Launches feed -------------------------------------- */
+/* Newest Pump.fun tokens from new_pools, scored with the same pipeline as
+   the main checker. Rate-limit-aware: rows are scored SEQUENTIALLY with a
+   delay between them and revealed progressively. A row whose score call
+   hits 429 becomes "Tap to check" instead of failing the whole feed. */
+const FEED_MAX = 6;
+const FEED_DELAY_MS = 8000;
+let feedLoading = false;
+
+async function fetchFreshPumpTokens() {
+  const seen = new Set();
+  const out = [];
+  for (const page of [1, 2]) {
+    if (out.length >= FEED_MAX) break;
+    const res = await apiFetch('/networks/solana/new_pools', { include: 'base_token,dex', page });
+    const bases = {};
+    for (const inc of res.included || []) if (inc.type === 'token') bases[inc.id] = inc.attributes;
+    for (const p of res.data || []) {
+      const base = bases[p.relationships.base_token.data.id];
+      if (!base || !base.address || !base.address.endsWith('pump')) continue; // Pump.fun mints end in "pump"
+      if (seen.has(base.address)) continue;
+      seen.add(base.address);
+      out.push({
+        address: base.address,
+        name: base.name || base.symbol || 'Unknown',
+        symbol: base.symbol || '',
+        poolCreatedAt: p.attributes.pool_created_at,
+        reserve: parseFloat(p.attributes.reserve_in_usd) || 0,
+      });
+      if (out.length >= FEED_MAX) break;
+    }
+  }
+  return out;
+}
+
+function buildFeedRow(t) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'feed-row';
+  row.dataset.addr = t.address;
+  const name = document.createElement('span');
+  name.className = 'fr-name';
+  name.textContent = t.name + (t.symbol && t.symbol !== t.name ? ' (' + t.symbol + ')' : '');
+  const meta = document.createElement('span');
+  meta.className = 'fr-meta';
+  meta.textContent = 'Pool ' + ageLabel(t.poolCreatedAt) + ' old · ' + usd(t.reserve) + ' liquidity';
+  const score = document.createElement('span');
+  score.className = 'fr-score';
+  score.textContent = 'Scoring…';
+  row.append(name, meta, score);
+  return row;
+}
+
+async function scoreFeedRow(t) {
+  const row = document.querySelector('.feed-row[data-addr="' + t.address + '"]');
+  if (!row) return;
+  const scoreEl = row.querySelector('.fr-score');
+  try {
+    const ctx = await fetchTokenData(t.address);
+    ctx.address = t.address;
+    const r = scoreToken(ctx);
+    scoreEl.innerHTML = '';
+    const pill = document.createElement('span');
+    pill.className = 'pill ' + r.verdict.toLowerCase();
+    pill.textContent = fmtScore(r.total) + ' · ' + r.verdict;
+    scoreEl.appendChild(pill);
+  } catch (e) {
+    // Never fail the whole feed for one row: tap runs the full check instead.
+    scoreEl.innerHTML = '';
+    const tap = document.createElement('span');
+    tap.className = 'fr-tap';
+    tap.textContent = 'Tap to check →';
+    scoreEl.appendChild(tap);
+    if (e && e.status === 429) await sleep(12000); // let the limit recover before the next row
+  }
+}
+
+async function loadFeed() {
+  if (feedLoading) return;
+  feedLoading = true;
+  const list = $('feed-list');
+  const refreshBtn = $('btn-feed-refresh');
+  refreshBtn.disabled = true;
+  $('feed-note').textContent = '';
+  list.innerHTML = '<p class="muted">Loading fresh launches…</p>';
+  try {
+    const tokens = await fetchFreshPumpTokens();
+    if (!tokens.length) {
+      list.innerHTML = '<p class="muted">No fresh Pump.fun launches found right now — try the 🎲 button or refresh.</p>';
+      return;
+    }
+    list.innerHTML = '';
+    tokens.forEach((t) => list.appendChild(buildFeedRow(t)));
+    for (let i = 0; i < tokens.length; i++) {
+      if (i > 0) await sleep(FEED_DELAY_MS);
+      await scoreFeedRow(tokens[i]);
+    }
+    $('feed-note').textContent = 'Scores use the same pipeline as the main checker.';
+  } catch (e) {
+    list.innerHTML = '<p class="muted">Couldn\'t load fresh launches (' + esc(e.message || e) + ') — try the 🎲 button or refresh.</p>';
+  } finally {
+    feedLoading = false;
+    refreshBtn.disabled = false;
+  }
+}
+
+/* ---------------- Bookmarklet ---------------------------------------------- */
+/* On a pump.fun coin page (pump.fun/coin/<mint>) this opens Cabal Check with
+   that token already checked. Short, plain JS, no external requests. */
+const SITE_URL = 'https://andrs0x-hue.github.io/cabal-check/';
+const BOOKMARKLET_JS = "javascript:(function(){var m=location.pathname.match(/\\/coin\\/([1-9A-HJ-NP-Za-km-z]{32,44})/);if(m){location.href='" + SITE_URL + "?ca='+m[1];}else{alert('Open a Pump.fun coin page first — this bookmark works on pump.fun/coin/<CA>.');}})();";
+
 /* ---------------- Events --------------------------------------------------- */
 $('check-form').addEventListener('submit', (ev) => {
   ev.preventDefault();
@@ -581,8 +695,68 @@ $('btn-new').addEventListener('click', async () => {
   }
 });
 
-/* Restore saved key (if it was checked) */
+/* Feed: tap a row = run the full check for that token */
+$('feed-list').addEventListener('click', (ev) => {
+  const row = ev.target.closest('.feed-row');
+  if (!row) return;
+  $('addr').value = row.dataset.addr;
+  persistKeyIfWanted();
+  checkToken(row.dataset.addr);
+});
+
+$('btn-feed-refresh').addEventListener('click', () => { loadFeed(); });
+
+/* Paste: one tap from the clipboard, then auto-run */
+$('btn-paste').addEventListener('click', async () => {
+  const btn = $('btn-paste');
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      showError('📋 Clipboard access is not available in this browser — paste the CA manually (Ctrl+V / Cmd+V).');
+      return;
+    }
+    btn.disabled = true;
+    const text = (await navigator.clipboard.readText() || '').trim();
+    if (!isValidAddress(text)) {
+      showError('📋 The clipboard does not contain a valid Solana CA (32–44 Base58 characters). Copy the CA from Pump.fun first, then tap Paste.');
+      return;
+    }
+    $('addr').value = text;
+    persistKeyIfWanted();
+    checkToken(text);
+  } catch (e) {
+    showError('📋 Could not read the clipboard (permission denied?). Paste the CA manually (Ctrl+V / Cmd+V).');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* Bookmarklet: link href is set from JS so the code lives in one place */
+$('bookmarklet-link').href = BOOKMARKLET_JS;
+$('btn-copy-bookmarklet').addEventListener('click', async () => {
+  const status = $('bookmarklet-status');
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('no clipboard');
+    await navigator.clipboard.writeText(BOOKMARKLET_JS);
+    status.textContent = '✅ Copied! Create a new bookmark, paste this as the URL, and name it "Cabal Check".';
+  } catch (e) {
+    status.textContent = '⚠️ Copy failed in this browser — drag the link to your bookmarks bar instead.';
+  }
+});
+
+/* Restore saved key (if it was remembered) */
 try {
   const saved = localStorage.getItem('cabalcheck.cgkey');
   if (saved) { $('apikey').value = saved; $('remember-key').checked = true; }
 } catch (e) { /* ignore */ }
+
+/* Deep link ?ca=<mint> — auto-run the check on load; feed starts after.
+   Without ?ca=, the feed loads straight away. */
+const deepCa = new URLSearchParams(window.location.search).get('ca');
+if (deepCa && isValidAddress(deepCa)) {
+  $('addr').value = deepCa;
+  persistKeyIfWanted();
+  checkToken(deepCa).then(() => setTimeout(loadFeed, 5000));
+} else {
+  if (deepCa) showError('❌ The ?ca= link has an invalid CA — a Solana contract address is 32–44 Base58 characters.');
+  setTimeout(loadFeed, 800);
+}
