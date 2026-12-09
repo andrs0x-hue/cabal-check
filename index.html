@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cabal Check — Cek Token Solana Sebelum Beli</title>
+<meta name="description" content="Paste alamat token Solana, dapat verdict AMAN / HATI-HATI / JANGAN + sinyal komplotan dari data CoinGecko API. Dibangun untuk Long Tail Hackathon, Consumer Apps track.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <span class="logo">🕵️</span>
+      <div>
+        <h1>Cabal Check</h1>
+        <p class="tagline">Cek token Solana sebelum lo beli — jangan jadi exit liquidity orang lain.</p>
+      </div>
+    </div>
+    <span class="badge-hack">Long Tail Hackathon · Consumer Apps</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card intro">
+    <p><strong>Cara pakai:</strong> paste alamat mint token Solana di bawah, tekan <strong>Cek Token</strong>. Cabal Check menghitung skor 0–100 dari data CoinGecko API: likuiditas, umur pool, mint/freeze authority, konsentrasi holder top-10, tekanan jual, dan — yang bikin beda — <strong>frekuensi trade wallet yang sama</strong> di 300 trade terakhir. Skornya skor kami sendiri, bukan skor CoinGecko.</p>
+    <p class="muted small">Verdict: <span class="pill aman">≥ 70 AMAN</span> <span class="pill hati">40–69 HATI-HATI</span> <span class="pill jangan">&lt; 40 JANGAN</span></p>
+  </section>
+
+  <section class="card">
+    <form id="check-form">
+      <label for="addr">Alamat token Solana (mint address)</label>
+      <div class="row">
+        <input id="addr" type="text" placeholder="Contoh: DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" autocomplete="off" spellcheck="false">
+        <button type="submit" id="btn-check">🔍 Cek Token</button>
+      </div>
+      <div class="examples">
+        <span>Coba sekali klik:</span>
+        <button type="button" class="chip" data-addr="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
+        <button type="button" class="chip" data-addr="Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump">Pippin</button>
+        <button type="button" class="chip" data-addr="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">USDC (Solana)</button>
+        <button type="button" class="chip" data-addr="HfSsLrJerYknhTVRjNMXo2gdtC8ofSgEAYJ6yaVhpzJQ">Spider-Man — meme baru</button>
+        <button type="button" class="chip ghost" id="btn-new">🎲 Meme baru dari new_pools</button>
+      </div>
+    </form>
+
+    <details class="settings">
+      <summary>⚙️ Pengaturan data (opsional — klik untuk buka)</summary>
+      <div class="settings-body">
+        <label for="provider">Sumber data</label>
+        <select id="provider">
+          <option value="geckoterminal" selected>GeckoTerminal — tanpa key (mode demo, keyless)</option>
+          <option value="coingecko-pro">CoinGecko Pro — pakai Analyst key (x-cg-pro-api-key)</option>
+          <option value="coingecko-demo">CoinGecko Demo — pakai Demo key (x-cg-demo-api-key)</option>
+        </select>
+        <p class="muted small">Mode demo memakai GeckoTerminal yang endpoint-nya sama persis dengan CoinGecko Onchain API. Begitu Analyst key dari hackathon ada, pilih “CoinGecko Pro” dan masukkan key — kode langsung pindah base URL + header tanpa ubah apa pun.</p>
+        <label for="apikey">CoinGecko API key (opsional, hanya untuk mode CoinGecko)</label>
+        <input id="apikey" type="password" placeholder="CG-xxxxxxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false">
+        <label class="check"><input type="checkbox" id="remember-key"> Ingat key di browser ini saja (localStorage). Kalau tidak dicentang, key hanya hidup di memori selama halaman dibuka.</label>
+        <p class="muted small">Key <strong>tidak pernah</strong> dikirim ke server kami (tidak ada server — ini static app), tidak pernah di-commit, dan tidak pernah masuk log. Kosongkan kolom untuk menghapusnya.</p>
+      </div>
+    </details>
+
+    <div id="status" class="status" hidden></div>
+    <div id="error" class="error" hidden></div>
+  </section>
+
+  <section id="result" hidden>
+    <!-- Verdict -->
+    <div class="card verdict-card" id="verdict-card">
+      <div class="verdict-left">
+        <div class="token-head">
+          <span id="token-symbol" class="token-symbol">—</span>
+          <div>
+            <h2 id="token-name">—</h2>
+            <p class="muted small mono" id="token-mint">—</p>
+          </div>
+        </div>
+        <p id="verdict-reason" class="verdict-reason">—</p>
+        <p class="muted small" id="mode-badge">—</p>
+      </div>
+      <div class="verdict-right">
+        <div class="score-ring"><span id="score-num">–</span><small>/ 100</small></div>
+        <div id="verdict-label" class="verdict-label">—</div>
+      </div>
+    </div>
+
+    <!-- Overview -->
+    <div class="grid" id="overview"></div>
+
+    <!-- Breakdown -->
+    <div class="card">
+      <h3>📊 Kenapa skornya segini? <span class="muted small">(skor Cabal Check, bukan skor CoinGecko)</span></h3>
+      <div id="breakdown"></div>
+    </div>
+
+    <!-- Cabal card -->
+    <div class="card" id="cabal-card">
+      <h3>🕵️ Kartu Cabal — siapa yang paling sering trade?</h3>
+      <p class="muted small">Dihitung dari <strong id="cabal-n">300</strong> trade terakhir di pool terbesar. Ini <strong>sinyal frekuensi trade</strong>, bukan bukti komplotan: CoinGecko tidak menyediakan funding graph (wallet mana didanai wallet mana), jadi kami <strong>tidak bisa</strong> membuktikan wallet-wallet ini satu komplotan — yang bisa kami tunjukkan hanya polanya yang mencurigakan.</p>
+      <div id="cabal-body"></div>
+      <div id="deductions"></div>
+    </div>
+
+    <!-- Holders + sell pressure -->
+    <div class="grid two">
+      <div class="card">
+        <h3>👥 Distribusi holder</h3>
+        <div id="holders"></div>
+      </div>
+      <div class="card">
+        <h3>📉 Tekanan jual — 300 trade terakhir</h3>
+        <div id="sellpressure"></div>
+      </div>
+    </div>
+
+    <!-- Pools -->
+    <div class="card">
+      <h3>🏊 Pool teratas</h3>
+      <div id="pools"></div>
+      <p class="muted small" id="ohlcv-note"></p>
+    </div>
+
+    <!-- Token info -->
+    <div class="card">
+      <h3>ℹ️ Info token</h3>
+      <div id="tokeninfo"></div>
+      <p class="muted small">Status honeypot tidak bisa dipastikan dari data CoinGecko di Solana (field-nya selalu “unknown”). Persentase pegangan dev juga tidak ditampilkan — di pengujian kami field itu selalu 0.0 dan tidak bisa dipercaya.</p>
+    </div>
+  </section>
+
+  <footer>
+    <p>Data by <strong>CoinGecko API</strong> · via <strong>GeckoTerminal</strong> — atribusi sesuai aturan hackathon. Skor &amp; verdict adalah milik Cabal Check, bukan CoinGecko.</p>
+    <p class="muted small">Cabal Check bukan saran finansial. Selalu DYOR — skor ini alat bantu baca data, bukan jaminan token aman atau pasti rug.</p>
+    <p class="muted small">Dibangun untuk Long Tail: a CoinGecko API Hackathon on Solana (Superteam Earn) · Consumer Apps track · Build 1–15 Des 2026.</p>
+  </footer>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
