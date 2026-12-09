@@ -20,9 +20,20 @@ Or open `index.html` directly in a browser (fetching GeckoTerminal needs interne
 
 ## How to use
 
-1. Paste a token CA, press **Check Token**.
+1. Paste a token CA, press **Check Token** — or tap **📋 Paste** to paste the CA from your clipboard in one tap (it auto-runs when the clipboard holds a valid Solana address).
 2. Or click an example: **BONK**, **Pippin**, **USDC (Solana)**, **Spider-Man** (a new meme from `new_pools`), or the 🎲 button to grab a random new meme.
-3. (Optional) Open **Data settings** to switch the provider to CoinGecko Pro and enter the Analyst key.
+3. **No CA? Use the Fresh from Pump.fun feed** below the checker: the newest Pump.fun launches, each already scored live with the same pipeline. Tap a row to run the full check — no pasting at all.
+4. (Optional) Open **Data settings** to switch the provider to CoinGecko Pro and enter the Analyst key.
+
+## No CA? Three faster ways (Pump.fun flow)
+
+Copying a CA out of Pump.fun and pasting it here is friction. Three shortcuts:
+
+1. **Fresh from Pump.fun feed** (on the homepage) — the newest Pump.fun tokens from `new_pools`, filtered to mints ending in `pump`, each scored live with the same scoring pipeline. Rows are scored **sequentially with an 8-second gap** (GeckoTerminal keyless rate-limits after ~10 rapid calls) and revealed progressively; a row that hits 429 shows **"Tap to check →"** instead of failing the feed. Tapping any row fills the CA and runs the full check (results are cached 60s, so a tap right after scoring reuses the feed's calls).
+2. **Deep link** — `https://andrs0x-hue.github.io/cabal-check/?ca=<mint>` auto-fills the CA and runs the check on page load. Shareable anywhere (X, Telegram, Discord).
+3. **Bookmarklet** — drag **"🕵️ Cabal Check this token"** (in the "Check straight from Pump.fun" card) to your bookmarks bar. On any `pump.fun/coin/<mint>` page, one click opens Cabal Check with that token already checked; on any other page it alerts "Open a Pump.fun coin page first". The bookmarklet is short, plain JS with no external requests:
+   `javascript:(function(){var m=location.pathname.match(/\/coin\/([1-9A-HJ-NP-Za-km-z]{32,44})/);if(m){location.href='https://andrs0x-hue.github.io/cabal-check/?ca='+m[1];}else{alert('Open a Pump.fun coin page first — this bookmark works on pump.fun/coin/<CA>.');}})();`
+   Install: drag the link to the bookmarks bar → open any Pump.fun coin page → click the bookmark. A **Copy bookmarklet** button copies the same code (paste it as a new bookmark's URL if drag-and-drop is awkward).
 
 ## Data architecture
 
