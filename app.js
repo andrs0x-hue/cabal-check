@@ -13,7 +13,7 @@
    ========================================================================== */
 'use strict';
 
-/* ---------------- Whitelist: token yang mint/freeze-nya by design ----------- */
+/* ---------------- Whitelist: tokens whose mint/freeze is by design ----------- */
 const WHITELIST = {
   'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v': { label: 'USDC', issuer: 'Circle' },
   'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYb': { label: 'USDT', issuer: 'Tether' },
@@ -21,8 +21,8 @@ const WHITELIST = {
 };
 
 /* ---------------- Provider / fetch layer ---------------------------------- */
-/* Satu fetch layer: path logis selalu "/networks/solana/..." — tiap provider
-   menambahkan prefix + header-nya sendiri. */
+/* One fetch layer: logical paths are always "/networks/solana/..." — each provider
+   adds its own prefix + header. */
 const PROVIDERS = {
   geckoterminal: {
     label: 'GeckoTerminal (no key)',
@@ -44,9 +44,9 @@ const PROVIDERS = {
   },
 };
 
-const CACHE_TTL_MS = 60 * 1000; // CoinGecko sendiri cache info ~60 detik
+const CACHE_TTL_MS = 60 * 1000; // CoinGecko itself caches info ~60s
 const cache = new Map(); // key -> { at, data }
-let memoryKey = ''; // key hanya di memori kalau user tidak centang "ingat"
+let memoryKey = ''; // key only in memory unless the user checks "remember"
 
 const $ = (id) => document.getElementById(id);
 
@@ -62,7 +62,7 @@ function persistKeyIfWanted() {
   try {
     if ($('remember-key').checked && input) localStorage.setItem('cabalcheck.cgkey', input);
     else localStorage.removeItem('cabalcheck.cgkey');
-  } catch (e) { /* localStorage tidak tersedia — key tetap di memori */ }
+  } catch (e) { /* localStorage unavailable — key stays in memory */ }
   memoryKey = input;
 }
 
@@ -123,7 +123,7 @@ function fmtScore(n) { return Number.isInteger(n) ? String(n) : n.toFixed(1); }
 
 /* ---------------- Data fetching -------------------------------------------- */
 async function fetchTokenData(address) {
-  // 2 call paralel: token (+top pools) dan info. Lalu pool trades + OHLCV.
+  // 2 parallel calls: token (+top pools) and info. Then pool trades + OHLCV.
   const [tokenRes, infoRes] = await Promise.all([
     apiFetch('/networks/solana/tokens/' + address, { include: 'top_pools' }),
     apiFetch('/networks/solana/tokens/' + address + '/info'),
@@ -134,7 +134,7 @@ async function fetchTokenData(address) {
     .filter((p) => p.type === 'pool')
     .map((p) => p.attributes)
     .sort((a, b) => (parseFloat(b.reserve_in_usd) || 0) - (parseFloat(a.reserve_in_usd) || 0));
-  // Pool id (address) ada di included[].id? Di GT, id pool = "solana_<address>".
+  // Pool id (address) is in included[].id — in GT, pool id = "solana_<address>".
   const poolIds = (tokenRes.included || [])
     .filter((p) => p.type === 'pool')
     .map((p) => ({ id: p.id, address: p.attributes.address, reserve: parseFloat(p.attributes.reserve_in_usd) || 0 }))
@@ -143,13 +143,13 @@ async function fetchTokenData(address) {
   const isWl = !!WHITELIST[address];
   let trades = null, tradesSource = 'none';
   let ohlcv = null;
-  let topHolders = null; // { top10, top3[], count } — hanya mode CoinGecko
+  let topHolders = null; // { top10, top3[], count } — CoinGecko mode only
   const providerKey = $('provider').value;
   const isCoinGecko = providerKey !== 'geckoterminal';
   if (!isWl) {
-    // Endpoint eksklusif CoinGecko (Analyst+): /top_holders + token /trades.
-    // Keduanya dipanggil paralel; gagal (401/404) = fallback diam-diam ke
-    // distribusi /info dan pool trades — mode demo tidak pernah memanggilnya.
+    // CoinGecko-exclusive endpoints (Analyst+): /top_holders + token /trades.
+    // Both called in parallel; failure (401/404) = silent fallback to
+    // /info distribution and pool trades — demo mode never calls these.
     if (isCoinGecko) {
       await Promise.all([
         (async () => {
@@ -164,14 +164,14 @@ async function fetchTokenData(address) {
                 count: sorted.length,
               };
             }
-          } catch (e) { topHolders = null; /* fallback ke distribusi /info */ }
+          } catch (e) { topHolders = null; /* fallback to /info distribution */ }
         })(),
         (async () => {
           try {
             const tr = await apiFetch('/networks/solana/tokens/' + address + '/trades');
             trades = (tr.data || []).map((t) => t.attributes);
             tradesSource = 'token trades';
-          } catch (e) { trades = null; /* fallback ke pool trades di bawah */ }
+          } catch (e) { trades = null; /* fallback to pool trades below */ }
         })(),
       ]);
     }
@@ -194,14 +194,14 @@ async function fetchTokenData(address) {
 }
 
 /* ---------------- Scoring — §9 api-research.md ---------------------------- */
-/* Semua komponen bisa dihitung dari 4 call dasar. Data kosong = 0 poin. */
+/* All components can be computed from 4 basic calls. Empty data = 0 points. */
 function scoreToken(ctx) {
   const { token, info, pools, trades, isWl } = ctx;
   const caps = [];       // { cap, why }
   const deductions = []; // { code, pts, why }
   const comp = {};       // key -> { pts, max, why }
 
-  /* 1. Likuiditas (20) — jumlah reserve_in_usd top pools */
+  /* 1. Liquidity (20) — sum of reserve_in_usd of top pools */
   const liq = pools.reduce((s, p) => s + (parseFloat(p.reserve_in_usd) || 0), 0);
   if (isWl) {
     comp.liq = { pts: 20, max: 20, why: 'Whitelist stablecoin/wrapped — liquidity is not scored (it is always there).' };
@@ -210,7 +210,7 @@ function scoreToken(ctx) {
     comp.liq = { pts, max: 20, why: 'Total top-pool reserve ' + usd(liq) + '. Under $5k = 0 — a pool that small can be drained by a single trade.' };
   }
 
-  /* 2. Umur pool (15) — pool top tertua */
+  /* 2. Pool age (15) — oldest top pool */
   const createdDates = pools.map((p) => p.pool_created_at).filter(Boolean);
   const age = createdDates.length ? Math.max(...createdDates.map(ageDays)) : 0;
   if (isWl) {
@@ -263,7 +263,7 @@ function scoreToken(ctx) {
   comp.top10 = { pts: top10pts, max: 20, why: top10why };
   if (top10 != null && top10 > 60) caps.push({ cap: 59, why: 'top-10 own > 60% (max CAUTION)' });
 
-  /* 5. Sell pressure (15) — sell USD share dari 300 pool trade terakhir */
+  /* 5. Sell pressure (15) — sell USD share of the last 300 pool trades */
   let sellInfo = { buyUsd: 0, sellUsd: 0, buys: 0, sells: 0, n: 0, share: null, thin: false, fallback: false, source: ctx.tradesSource || null };
   if (isWl) {
     comp.sell = { pts: 15, max: 15, why: 'Stablecoin/wrapped — sell pressure is not scored (price is pegged).' };
@@ -299,7 +299,7 @@ function scoreToken(ctx) {
     };
   }
 
-  /* 6. Kepercayaan / kematangan (10) — GT Score + holder + verifikasi */
+  /* 6. Trust / maturity (10) — GT Score + holders + verification */
   const gt = info.gt_score;
   const gtPts = gt == null ? 0 : gt >= 70 ? 5 : gt >= 50 ? 3 : 1;
   const hPts = !holdersN ? 0 : holdersN >= 100000 ? 3 : holdersN >= 10000 ? 2 : holdersN >= 1000 ? 1 : 0;
@@ -309,7 +309,7 @@ function scoreToken(ctx) {
     why: 'GT Score ' + (gt == null ? 'none' : gt.toFixed(1)) + ' (' + gtPts + ' pts) + ' + fmtInt(holdersN) + ' holders (' + hPts + ') + ' + (info.gt_verified ? 'verified on GeckoTerminal (2).' : 'not verified (0).'),
   };
 
-  /* Sinyal cabal C1–C3 dari pool trades */
+  /* Cabal signals C1–C3 from pool trades */
   let walletStats = null;
   if (trades && trades.length) {
     const counts = {};
@@ -331,7 +331,7 @@ function scoreToken(ctx) {
     }
   }
 
-  /* C4: graduated tapi mati */
+  /* C4: graduated but dead */
   const lp = info.launchpad_details || {};
   if (lp.completed && pools.length && (parseFloat(pools[0].reserve_in_usd) || 0) < 1000) {
     caps.push({ cap: 29, why: 'graduated but the destination pool is < $1,000 (graduated-but-dead)' });
@@ -438,7 +438,7 @@ function render(ctx, r) {
     : '<div class="deduct ok">✅ No cabal signal from trade frequency in this sample.</div>'
     + (r.deductions.filter((d) => d.pts === 0).map((d) => '<div class="deduct"><code>' + d.code + '</code> — ' + esc(d.why) + '</div>').join(''));
 
-  /* Holders — top-3 individual (mode CoinGecko) + bucket distribusi /info */
+  /* Holders — top-3 individuals (CoinGecko mode) + /info distribution bucket */
   const dist = (info.holders && info.holders.distribution_percentage) || {};
   const th = r.topHolders;
   const topHoldersHtml = th ? '<p><strong>Top-3 individual holders</strong> <span class="muted small">(CoinGecko top_holders — CoinGecko mode only):</span></p>'
@@ -449,7 +449,7 @@ function render(ctx, r) {
     ['Top 10', parseFloat(dist.top_10) || 0, '#f85149'],
     ['11–20', parseFloat(dist['11_20']) || 0, '#d29922'],
     ['21–40', parseFloat(dist['21_40']) || 0, '#58a6ff'],
-    ['Sisanya', parseFloat(dist.rest) || 0, '#3fb950'],
+    ['Rest', parseFloat(dist.rest) || 0, '#3fb950'],
   ];
   if (dist.top_10 == null && !th) {
     $('holders').innerHTML = '<p class="muted">No holder distribution data yet (token too new, or holders not indexed). Empty data = 0 points in the concentration component.</p>';
@@ -581,8 +581,8 @@ $('btn-new').addEventListener('click', async () => {
   }
 });
 
-/* Restore key tersimpan (kalau pernah dicentang) */
+/* Restore saved key (if it was checked) */
 try {
   const saved = localStorage.getItem('cabalcheck.cgkey');
   if (saved) { $('apikey').value = saved; $('remember-key').checked = true; }
-} catch (e) { /* abaikan */ }
+} catch (e) { /* ignore */ }
