@@ -1,98 +1,103 @@
-# Cabal Check — Cek Token Solana Sebelum Beli
+# Cabal Check — Check a Solana Token Before You Buy
 
-Web app static (HTML/CSS/JS murni, tanpa build step) untuk **Long Tail: a CoinGecko API Hackathon on Solana** — Consumer Apps track, Superteam Earn. Build window 1–15 Des 2026, submit sebelum **15 Des 2026 23:59 UTC**.
+A static web app (pure HTML/CSS/JS, no build step) for **Long Tail: a CoinGecko API Hackathon on Solana** — Consumer Apps track, Superteam Earn. Build window 1–15 Dec 2026, submit before **15 Dec 2026 23:59 UTC**.
 
-Paste alamat mint token Solana → dapat verdict **AMAN (≥70) / HATI-HATI (40–69) / JANGAN (<40)** + breakdown skor 0–100 dalam Bahasa Indonesia, plus **Kartu Cabal**: wallet mana yang paling sering trade di 300 trade terakhir.
+Paste a token CA (contract address) → get a verdict **SAFE (≥70) / CAUTION (40–69) / AVOID (<40)** + a 0–100 score breakdown in plain English, plus a **Cabal Card**: which wallets trade the most in the last 300 trades.
 
-## Yang bikin beda dari rug-checker biasa
+## What makes it different from a regular rug checker
 
-Rug-checker biasa berhenti di mint authority + likuiditas. Cabal Check menambahkan **sinyal frekuensi wallet dari pool trades** (C1–C3): 1 wallet yang melakukan >10–20% dari 300 trade terakhir, atau top-3 wallet gabungan >25%, adalah pola yang mencurigakan — dan itu yang menurunkan BONK dari 76 (AMAN) ke 66 (HATI-HATI) di pengujian live kami. Disclaimer jujur selalu tampil: ini sinyal frekuensi trade, **bukan bukti komplotan** — CoinGecko tidak menyediakan funding graph.
+A regular rug checker stops at mint authority + liquidity. Cabal Check adds **wallet-frequency signals from pool trades** (C1–C3): one wallet making >10–20% of the last 300 trades, or the top-3 wallets combined making >25%, is a suspicious pattern — and that is what pulled BONK down from 76 (SAFE) to 66 (CAUTION) in our live test. The disclaimer is always shown: this is a trade-frequency signal, **not proof of a cabal** — CoinGecko provides no funding graph.
 
-## Cara menjalankan
+## How to run
 
 ```bash
 cd cabal-check
 python3 -m http.server 8000
-# buka http://localhost:8000
+# open http://localhost:8000
 ```
 
-Atau langsung buka `index.html` di browser (fetch ke GeckoTerminal butuh internet; beberapa browser membatasi `fetch` dari `file://`, jadi `http.server` lebih aman).
+Or open `index.html` directly in a browser (fetching GeckoTerminal needs internet; some browsers restrict `fetch` from `file://`, so `http.server` is safer).
 
-## Cara pakai
+## How to use
 
-1. Paste alamat mint Solana, tekan **Cek Token**.
-2. Atau klik contoh: **BONK**, **Pippin**, **USDC (Solana)**, **Spider-Man** (meme baru dari `new_pools`), atau tombol 🎲 untuk ambil meme baru acak.
-3. (Opsional) Buka **Pengaturan data** untuk ganti provider ke CoinGecko Pro dan memasukkan Analyst key.
+1. Paste a token CA, press **Check Token**.
+2. Or click an example: **BONK**, **Pippin**, **USDC (Solana)**, **Spider-Man** (a new meme from `new_pools`), or the 🎲 button to grab a random new meme.
+3. (Optional) Open **Data settings** to switch the provider to CoinGecko Pro and enter the Analyst key.
 
-## Arsitektur data
+## Data architecture
 
-Satu fetch layer di `app.js` (`apiFetch()`): path logis selalu `/networks/solana/...`, tiap provider menambahkan prefix + header-nya sendiri.
+One fetch layer in `app.js` (`apiFetch()`): the logical path is always `/networks/solana/...`, and each provider adds its own prefix + header.
 
-| Mode (pilih di UI) | Base URL | Header | Key |
+| Mode (pick in the UI) | Base URL | Header | Key |
 |---|---|---|---|
-| GeckoTerminal — default, mode demo | `https://api.geckoterminal.com/api/v2` | — | tidak perlu |
-| CoinGecko Pro | `https://pro-api.coingecko.com/api/v3` | `x-cg-pro-api-key` | Analyst key hackathon |
-| CoinGecko Demo | `https://api.coingecko.com/api/v3` | `x-cg-demo-api-key` | Demo key gratis |
+| GeckoTerminal — default, demo mode | `https://api.geckoterminal.com/api/v2` | — | not needed |
+| CoinGecko Pro | `https://pro-api.coingecko.com/api/v3` | `x-cg-pro-api-key` | Hackathon Analyst key |
+| CoinGecko Demo | `https://api.coingecko.com/api/v3` | `x-cg-demo-api-key` | Free Demo key |
 
-Endpoint yang dipakai (sama di kedua host, beda prefix `/onchain` saja):
+Endpoints used (same on both hosts, only the `/onchain` prefix differs):
 
-| # | Endpoint | Buat apa |
+| # | Endpoint | Used for |
 |---|---|---|
-| 1 | `GET /networks/solana/tokens/{address}?include=top_pools` | Harga, FDV, top pools + `pool_created_at`, `reserve_in_usd`, txns buy/sell h24 |
-| 2 | `GET /networks/solana/tokens/{address}/info` | `mint_authority`, `freeze_authority`, GT Score, holder count + distribusi top_10/11_20/21_40/rest, `developer_address`, `launchpad_details` |
-| 3 | `GET /networks/solana/pools/{pool}/trades` | 300 trade terakhir pool terbesar: `kind`, `volume_in_usd`, `tx_from_address` |
-| 4 | `GET /networks/solana/pools/{pool}/ohlcv/hour?aggregate=1&limit=24` | Drawdown 24j |
-| 5 | `GET /networks/solana/new_pools?include=base_token,dex` | Tombol 🎲 meme baru |
+| 1 | `GET /networks/solana/tokens/{address}?include=top_pools` | Price, FDV, top pools + `pool_created_at`, `reserve_in_usd`, h24 buy/sell txns |
+| 2 | `GET /networks/solana/tokens/{address}/info` | `mint_authority`, `freeze_authority`, GT Score, holder count + top_10/11_20/21_40/rest distribution, `developer_address`, `launchpad_details` |
+| 3 | `GET /networks/solana/pools/{pool}/trades` | Last 300 trades of the largest pool: `kind`, `volume_in_usd`, `tx_from_address` |
+| 4 | `GET /networks/solana/pools/{pool}/ohlcv/hour?aggregate=1&limit=24` | 24h drawdown |
+| 5 | `GET /networks/solana/new_pools?include=base_token,dex` | 🎲 button for a new meme |
+| 6 | `GET /networks/solana/tokens/{address}/top_holders` | **CoinGecko Pro/Demo only (Analyst+):** individual holders ranked 1–40 + %. Used for the real top-10 (summed % of ranks 1–10) in the concentration component, replacing the /info distribution bucket. GeckoTerminal mode: 401 — never called. |
+| 7 | `GET /networks/solana/tokens/{address}/trades` | **CoinGecko:** sell pressure + cabal signals from trades across all pools (content equals pool trades). On failure → falls back to pool trades (#3). GeckoTerminal mode: 401 — uses pool trades directly. |
 
-1x cek token = 4 call. Hasil di-cache 60 detik per token (in-memory). Key API **tidak pernah** dikirim ke server mana pun (tidak ada server), tidak pernah di-commit — kolom key di UI hanya disimpan di `localStorage` kalau user mencentang "ingat", kalau tidak, key hanya hidup di memori selama halaman dibuka.
+One token check = 4 calls (demo mode) or 5–6 calls (CoinGecko mode: +top_holders; token trades replace pool trades when they succeed). Results are cached for 60 seconds per token (in-memory). An API key is **never** sent to any server of ours (there is no server), never committed — the key field in the UI is only stored in `localStorage` if you tick "remember", otherwise the key only lives in memory while the page is open.
 
-## Scoring 0–100 (skor Cabal Check, bukan skor CoinGecko)
+## Scoring 0–100 (a Cabal Check score, not a CoinGecko score)
 
-Detail lengkap + bukti live: [`../api-research.md`](../api-research.md) §9.
+Full detail + live evidence: [`../api-research.md`](../api-research.md) §9.
 
-| # | Komponen | Bobot | Aturan singkat |
+| # | Component | Weight | Short rules |
 |---|---|---|---|
-| 1 | Likuiditas (jumlah reserve top pools) | 20 | ≥$1 jt: 20 · $250 rb–1 jt: 16 · $100–250 rb: 12 · $25–100 rb: 8 · $5–25 rb: 4 · <$5 rb: 0 |
-| 2 | Umur pool (pool top tertua) | 15 | ≥90 h: 15 · 30–90 h: 12 · 7–30 h: 8 · 1–7 h: 4 · <24 jam: 0 |
-| 3 | Mint / freeze authority | 20 | Keduanya `no`: 20 · salah satu null: 8 · mint hidup: hard cap 29 · hanya freeze hidup: hard cap 49 |
-| 4 | Konsentrasi top-10 | 20 | ≤20%: 20 … >70%: 0 · null: 0 · koreksi blue-chip (verified + holder >500 rb, penalti dipotong setengah) · top-10 >60%: hard cap 59 |
-| 5 | Sell pressure (sell USD share, 300 trade terakhir) | 15 | ≤45%: 15 · 45–55%: 11 · 55–65%: 7 · 65–75%: 3 · >75%: 0 · data tipis: maks 5 |
-| 6 | Kepercayaan (GT Score + holder + verifikasi) | 10 | GT ≥70: 5 · 50–70: 3 · <50: 1 · holder ≥100 rb: 3 · 10–100 rb: 2 · 1–10 rb: 1 · verified: 2 |
+| 1 | Liquidity (summed reserve of top pools) | 20 | ≥$1M: 20 · $250k–1M: 16 · $100–250k: 12 · $25–100k: 8 · $5–25k: 4 · <$5k: 0 |
+| 2 | Pool age (oldest top pool) | 15 | ≥90 d: 15 · 30–90 d: 12 · 7–30 d: 8 · 1–7 d: 4 · <24 h: 0 |
+| 3 | Mint / freeze authority | 20 | Both `no`: 20 · either null: 8 · mint still live: hard cap 29 · only freeze live: hard cap 49 |
+| 4 | Top-10 concentration | 20 | ≤20%: 20 … >70%: 0 · null: 0 · blue-chip adjustment (verified + holders >500k, penalty halved) · top-10 >60%: hard cap 59 · **CoinGecko mode: real top-10 from /top_holders (summed % of ranks 1–10), top-3 shown with Solscan links; on failure → fallback to the /info bucket** |
+| 5 | Sell pressure (sell USD share, last 300 trades) | 15 | ≤45%: 15 · 45–55%: 11 · 55–65%: 7 · 65–75%: 3 · >75%: 0 · thin data: max 5 · **CoinGecko mode: from token /trades; demo mode: from pool trades** |
+| 6 | Trust (GT Score + holders + verification) | 10 | GT ≥70: 5 · 50–70: 3 · <50: 1 · holders ≥100k: 3 · 10–100k: 2 · 1–10k: 1 · verified: 2 |
 
-Pengurang cabal (dari pool trades): **C1** top-1 wallet >10% trade: −10 (>20%: −15) · **C2** top-3 gabungan >25%: −10 · **C3** wallet dev masuk top-3 trader: −10 · **C4** graduated tapi pool tujuan <$1.000: hard cap 29.
+Cabal deductions (from pool trades): **C1** top-1 wallet >10% of trades: −10 (>20%: −15) · **C2** top-3 combined >25%: −10 · **C3** dev wallet among the top-3 traders: −10 · **C4** graduated but destination pool <$1,000: hard cap 29.
 
-**Whitelist:** USDC, USDT, WSOL — mint/freeze `"yes"` mereka by design (issuer), jadi tidak auto-JANGAN; likuiditas/umur/sell pressure tidak dinilai, masing-masing dapat poin penuh dengan label penjelas di UI.
+**Whitelist:** USDC, USDT, WSOL — their mint/freeze `"yes"` is by design (issuer), so it is not an automatic AVOID; liquidity/age/sell pressure are not scored and each gets full points, with an explanatory label in the UI.
 
-**Yang sengaja TIDAK diklaim:** "bukan honeypot" (`is_honeypot` selalu `unknown` di Solana), "dev pegang x%" (`developer_holding_percentage` selalu 0.0 di pengujian), holder individual teratas (butuh `/top_holders`, Analyst+).
+**Deliberately NOT claimed:** "not a honeypot" (`is_honeypot` is always `unknown` on Solana), "dev still holds x%" (`developer_holding_percentage` was always 0.0 in testing). Top individual holders are **already available in CoinGecko Pro/Demo mode** via `/top_holders` (top-3 + Solscan links); in demo mode only the distribution bucket is shown.
 
-## Hasil uji live (9 Des 2026, ~01:15 UTC, via GeckoTerminal keyless)
+## Live test results (9 Dec 2026, ~01:15 UTC, via keyless GeckoTerminal)
 
-| Token | Skor | Verdict | Catatan |
+| Token | Score | Verdict | Notes |
 |---|---|---|---|
-| BONK `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263` | **66** | HATI-HATI | Subtotal 76, C1 −10 (wallet `MfDu…GVWa` 38/300 trade = 12,7%). Ekspektasi riset ~56 — selisih karena C2 tidak kena (top-3 kini 20,3% < 25%); verdict sama (HATI-HATI) |
-| Pippin `Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump` | **58** | HATI-HATI | Subtotal 83, C1 −15 + C2 −10 (wallet yang sama `MfDu…GVWa` 118/300 = 39,3% trade Pippin!), cap 59 tidak mengikat. Ekspektasi riset 59 ✓ |
-| USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | **94** | AMAN | Whitelist — semua komponen by-design dijelaskan di UI. Lebih tinggi dari rentang riset (69–84) karena komponen sell pressure whitelist dihitung 15, bukan 0–15 |
-| Spider-Man `HfSsLrJerYknhTVRjNMXo2gdtC8ofSgEAYJ6yaVhpzJQ` | **44** | HATI-HATI | Meme baru dari `new_pools` (dibuat 01:09:30Z, dites ~13 menit kemudian): likuiditas $28,5 rb, umur <1 hari, tanpa data holder. Skor referensi Python di menit awal: 39 (JANGAN) — naik ke 44 karena sell share turun ke ≤45% (15 poin, tadinya 11) dan GT Score muncul (1 poin). Data meme baru bergerak cepat; token berumur ~2 menit seperti DCKY di riset tetap JANGAN (~25). Tombol 🎲 di app mengambil meme yang benar-benar baru saat demo |
+| BONK `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263` | **66** | CAUTION | Subtotal 76, C1 −10 (wallet `MfDu…GVWa` 38/300 trades = 12.7%). Research expected ~56 — the gap is because C2 did not trigger (top-3 now 20.3% < 25%); verdict matches (CAUTION) |
+| Pippin `Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump` | **58** | CAUTION | Subtotal 83, C1 −15 + C2 −10 (the same wallet `MfDu…GVWa` with 118/300 = 39.3% of Pippin trades!), cap 59 not binding. Research expected 59 ✓ |
+| USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | **94** | SAFE | Whitelist — every by-design component is explained in the UI. Higher than the research range (69–84) because the whitelist sell-pressure component counts as 15, not 0–15 |
+| Spider-Man `HfSsLrJerYknhTVRjNMXo2gdtC8ofSgEAYJ6yaVhpzJQ` | **44** | CAUTION | New meme from `new_pools` (created 01:09:30Z, tested ~13 minutes later): liquidity $28.5k, age <1 day, no holder data. The Python reference score in the first minute was 39 (AVOID) — it rose to 44 as the sell share fell to ≤45% (15 points, was 11) and a GT Score appeared (1 point). New-meme data moves fast; a ~2-minute-old token like DCKY in the research still scores AVOID (~25). The 🎲 button in the app grabs a genuinely new meme at demo time |
 
-Catatan menarik: wallet `MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa` adalah top trader di **dua** pool berbeda (BONK dan Pippin) — contoh pola yang Kartu Cabal memang dirancang untuk menangkap. Bukan bukti komplotan, tapi layak ditampilkan.
+Interesting find: wallet `MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa` is the top trader in **two** different pools (BONK and Pippin) — exactly the pattern the Cabal Card was designed to catch. Not proof of a cabal, but worth showing.
+
+**CoinGecko Pro endpoint verification, 9 Dec 2026 08:40 WIB** (tested with the Analyst key by the team — no key is written or stored in this repo): `/top_holders` 200 — BONK rank 1 10.6207%, rank 2 9.4858%, rank 3 6.099% (`data.attributes.holders[]` contains rank/address/label/amount/percentage/value); token `/trades` 200 (content equals pool trades); `/holders_chart` 200. Megafilter 404 and token-level top_traders 404 on the paths tried — both are **not used** by this app. CoinGecko mode in the UI has not been tested end-to-end with a key (no key was used during development); the regression below uses keyless demo mode. Detail: [`../api-research.md`](../api-research.md) §13.
 
 ## How CoinGecko API is used
 
-CoinGecko API adalah inti produk: semua angka (harga, FDV, likuiditas, umur pool, mint/freeze, distribusi holder, trade terakhir) berasal dari endpoint Onchain di atas. Tanpa data CoinGecko, tidak ada skor sama sekali. Atribusi "Data by CoinGecko API" tampil di footer dan di setiap tampilan data.
+The CoinGecko API is the core of the product: every number (price, FDV, liquidity, pool age, mint/freeze, holder distribution, latest trades) comes from the Onchain endpoints above. Without CoinGecko data there is no score at all. The "Data by CoinGecko API" attribution appears in the footer and on every data view.
 
 ## How Solana is used
 
-Produk ini khusus membaca **data onchain Solana**: token mint, pool DEX Solana (Orca, Raydium, Pump.fun), trade di pool Solana, dan alamat wallet Solana (link Solscan di setiap wallet). Tidak ada chain lain yang didukung.
+This product reads **Solana onchain data only**: token mints, Solana DEX pools (Orca, Raydium, Pump.fun), trades in Solana pools, and Solana wallet addresses (Solscan link on every wallet). No other chain is supported.
 
-## File
+## Files
 
-- `index.html` — struktur UI (Bahasa Indonesia)
-- `app.js` — fetch layer + scoring §9 + render (tanpa dependency)
+- `index.html` — UI structure (English)
+- `app.js` — fetch layer + scoring §9 + rendering (no dependencies)
 - `styles.css` — styling (dark, mobile-first)
-- `.env.example` — template env kosong (tanpa key asli)
-- `../api-research.md` — riset endpoint + bukti live + scoring
+- `.env.example` — empty env template (no real key)
+- `../api-research.md` — endpoint research + live evidence + scoring
+- Repo: https://github.com/andrs0x-hue/cabal-check (public)
 
-## Yang belum / tidak dilakukan
+## Not done yet
 
-- Repo GitHub: https://github.com/andrs0x-hue/cabal-check (publik, commit bde1160, 9 Des 2026). Belum di-submit ke Superteam; Analyst key belum diklaim (deadline 12 Des 2026 23:59 UTC).
-- `/top_holders`, `/holders_chart`, `/top_traders`, `/megafilter` butuh Analyst key — belum diuji bentuk responsnya; akan ditambahkan setelah key diklaim (deadline klaim 12 Des 2026 23:59 UTC).
+- Not yet submitted to Superteam (deadline 15 Dec 2026 23:59 UTC). Analyst key: claim form submitted 9 Dec 08:39 WIB; the email with the key is awaited at andrs0x@gmail.com (access ends 31 Dec 2026).
+- `/top_holders` is implemented + its response shape verified live 9 Dec 08:40 WIB (see §13 in api-research.md). `/holders_chart` verified 200 but not yet used in the UI (enhancement C5). Token-level `/top_traders` and megafilter returned 404 on the paths tried — not used.
