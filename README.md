@@ -94,5 +94,5 @@ Produk ini khusus membaca **data onchain Solana**: token mint, pool DEX Solana (
 
 ## Yang belum / tidak dilakukan
 
-- Tidak ada repo GitHub, tidak ada submit, tidak ada claim key — semua lokal di folder ini.
+- Repo GitHub: https://github.com/andrs0x-hue/cabal-check (publik, commit bde1160, 9 Des 2026). Belum di-submit ke Superteam; Analyst key belum diklaim (deadline 12 Des 2026 23:59 UTC).
 - `/top_holders`, `/holders_chart`, `/top_traders`, `/megafilter` butuh Analyst key — belum diuji bentuk responsnya; akan ditambahkan setelah key diklaim (deadline klaim 12 Des 2026 23:59 UTC).
