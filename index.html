@@ -23,7 +23,7 @@
 
 <main class="wrap">
   <section class="card intro">
-    <p><strong>How it works:</strong> paste a token CA below and press <strong>Check Token</strong>. Cabal Check computes a 0–100 score from CoinGecko API data: liquidity, pool age, mint/freeze authority, top-10 holder concentration, sell pressure, and — what makes it different — how often the same wallets trade in the last 300 trades. The score is ours, not CoinGecko's.</p>
+    <p><strong>How it works:</strong> paste a token CA below and press <strong>Check Token</strong>. Cabal Check computes a 0–100 score from CoinGecko API data: liquidity, pool age, mint/freeze authority, top-10 holder concentration, sell pressure, and — what makes it different — how often the same wallets trade in the last 300 trades. The score is ours, not CoinGecko's. No CA handy? Pick a fresh launch from the feed below — no pasting needed.</p>
     <p class="muted small">Verdict: <span class="pill safe">≥ 70 SAFE</span> <span class="pill caution">40–69 CAUTION</span> <span class="pill avoid">&lt; 40 AVOID</span></p>
   </section>
 
@@ -32,6 +32,7 @@
       <label for="addr">CA (Contract Address)</label>
       <div class="row">
         <input id="addr" type="text" placeholder="Paste the token CA…" autocomplete="off" spellcheck="false">
+        <button type="button" id="btn-paste" class="btn-secondary" title="Paste the CA from your clipboard">📋 Paste</button>
         <button type="submit" id="btn-check">🔍 Check Token</button>
       </div>
       <div class="examples">
@@ -63,6 +64,13 @@
 
     <div id="status" class="status" hidden></div>
     <div id="error" class="error" hidden></div>
+  </section>
+
+  <section class="card" id="feed-card">
+    <h3>🚀 Fresh from Pump.fun <span class="muted small">— newest launches, scored live</span></h3>
+    <p class="muted small">The newest Pump.fun tokens from GeckoTerminal new_pools, scored with the same Cabal Check pipeline. No CA needed — tap a row to run the full check.</p>
+    <div id="feed-list"><p class="muted">Loading fresh launches…</p></div>
+    <p class="muted small" style="margin-top:12px"><button type="button" class="chip" id="btn-feed-refresh">↻ Refresh feed</button> <span id="feed-note"></span></p>
   </section>
 
   <section id="result" hidden>
@@ -127,6 +135,20 @@
       <div id="tokeninfo"></div>
       <p class="muted small">Honeypot status cannot be determined from CoinGecko data on Solana (the field is always “unknown”). The dev's holding percentage is also not shown — in our tests that field was always 0.0 and cannot be trusted.</p>
     </div>
+  </section>
+
+  <section class="card" id="bookmarklet-card">
+    <h3>🔖 Check straight from Pump.fun</h3>
+    <p class="muted small">Drag this link to your bookmarks bar:</p>
+    <p><a id="bookmarklet-link" class="bookmarklet" href="#">🕵️ Cabal Check this token</a>
+    <button type="button" class="chip" id="btn-copy-bookmarklet">Copy bookmarklet</button></p>
+    <ol class="small">
+      <li>Drag the link above to your bookmarks bar (or copy it and save it as a bookmark).</li>
+      <li>Open any Pump.fun coin page.</li>
+      <li>Click the bookmark — Cabal Check opens with that token already checked.</li>
+    </ol>
+    <p class="muted small">You can also share a direct link to any check: <code>https://andrs0x-hue.github.io/cabal-check/?ca=&lt;mint&gt;</code></p>
+    <p class="muted small" id="bookmarklet-status"></p>
   </section>
 
   <footer>
