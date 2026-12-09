@@ -545,15 +545,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* Newest Pump.fun tokens from new_pools, scored with the same pipeline as
    the main checker. Rate-limit-aware: rows are scored SEQUENTIALLY with a
    delay between them and revealed progressively. A row whose score call
-   hits 429 becomes "Tap to check" instead of failing the whole feed. */
-const FEED_MAX = 6;
+   hits 429 becomes "Tap to check" instead of failing the whole feed.
+   The feed auto-refreshes every 3 minutes; scores already shown are reused
+   for 3 minutes so a refresh only scores genuinely new tokens. */
+const FEED_MAX = 10;
 const FEED_DELAY_MS = 8000;
+const FEED_REFRESH_MS = 180000;
+const FEED_SCORE_TTL_MS = 180000;
+const feedScores = new Map(); // address -> { total, verdict, at }
+let feedTimer = null;
 let feedLoading = false;
+
+function scheduleFeedRefresh() {
+  if (feedTimer) clearTimeout(feedTimer);
+  feedTimer = setTimeout(() => { loadFeed(); }, FEED_REFRESH_MS);
+}
 
 async function fetchFreshPumpTokens() {
   const seen = new Set();
   const out = [];
-  for (const page of [1, 2]) {
+  for (const page of [1, 2, 3]) {
     if (out.length >= FEED_MAX) break;
     const res = await apiFetch('/networks/solana/new_pools', { include: 'base_token,dex', page });
     const bases = {};
@@ -594,19 +605,30 @@ function buildFeedRow(t) {
   return row;
 }
 
+function renderFeedScore(row, total, verdict) {
+  const scoreEl = row.querySelector('.fr-score');
+  scoreEl.innerHTML = '';
+  const pill = document.createElement('span');
+  pill.className = 'pill ' + verdict.toLowerCase();
+  pill.textContent = fmtScore(total) + ' · ' + verdict;
+  scoreEl.appendChild(pill);
+}
+
 async function scoreFeedRow(t) {
   const row = document.querySelector('.feed-row[data-addr="' + t.address + '"]');
   if (!row) return;
+  const cached = feedScores.get(t.address);
+  if (cached && Date.now() - cached.at < FEED_SCORE_TTL_MS) {
+    renderFeedScore(row, cached.total, cached.verdict);
+    return;
+  }
   const scoreEl = row.querySelector('.fr-score');
   try {
     const ctx = await fetchTokenData(t.address);
     ctx.address = t.address;
     const r = scoreToken(ctx);
-    scoreEl.innerHTML = '';
-    const pill = document.createElement('span');
-    pill.className = 'pill ' + r.verdict.toLowerCase();
-    pill.textContent = fmtScore(r.total) + ' · ' + r.verdict;
-    scoreEl.appendChild(pill);
+    feedScores.set(t.address, { total: r.total, verdict: r.verdict, at: Date.now() });
+    renderFeedScore(row, r.total, r.verdict);
   } catch (e) {
     // Never fail the whole feed for one row: tap runs the full check instead.
     scoreEl.innerHTML = '';
@@ -638,12 +660,13 @@ async function loadFeed() {
       if (i > 0) await sleep(FEED_DELAY_MS);
       await scoreFeedRow(tokens[i]);
     }
-    $('feed-note').textContent = 'Scores use the same pipeline as the main checker.';
+    $('feed-note').textContent = 'Scores use the same pipeline as the main checker. Auto-refreshes every 3 minutes — new launches appear on their own.';
   } catch (e) {
     list.innerHTML = '<p class="muted">Couldn\'t load fresh launches (' + esc(e.message || e) + ') — try the 🎲 button or refresh.</p>';
   } finally {
     feedLoading = false;
     refreshBtn.disabled = false;
+    scheduleFeedRefresh();
   }
 }
 
