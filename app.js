@@ -25,7 +25,7 @@ const WHITELIST = {
    menambahkan prefix + header-nya sendiri. */
 const PROVIDERS = {
   geckoterminal: {
-    label: 'GeckoTerminal (tanpa key)',
+    label: 'GeckoTerminal (no key)',
     base: 'https://api.geckoterminal.com/api/v2',
     prefix: '',
     headerName: null,
